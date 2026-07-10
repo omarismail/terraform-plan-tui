@@ -31,6 +31,13 @@ func (m Model) View() string {
 		body = m.renderGraph()
 	}
 
+	if m.embedded {
+		if m.searchLineVisible() {
+			return body + "\n" + m.renderSearchLine()
+		}
+		return body
+	}
+
 	return strings.Join([]string{
 		m.renderHeader(),
 		body,
@@ -126,11 +133,11 @@ func (m Model) renderSummary() string {
 
 	// Horizontal scroll indicator.
 	if m.mode == modeGraph && m.g.MaxLayer()+1 > m.visibleCols() {
-		last := m.colScroll + m.visibleCols()
+		last := m.grid.ColScroll + m.visibleCols()
 		if last > m.g.MaxLayer()+1 {
 			last = m.g.MaxLayer() + 1
 		}
-		out += s.faint.Render(fmt.Sprintf("   layers %d–%d of %d", m.colScroll, last-1, m.g.MaxLayer()))
+		out += s.faint.Render(fmt.Sprintf("   layers %d–%d of %d", m.grid.ColScroll, last-1, m.g.MaxLayer()))
 	}
 	return clipANSI(out, m.width)
 }

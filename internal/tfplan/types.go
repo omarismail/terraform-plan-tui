@@ -4,8 +4,8 @@
 package tfplan
 
 import (
+	"regexp"
 	"strconv"
-	"strings"
 )
 
 // Action is the high-level change a plan proposes for a resource instance.
@@ -192,10 +192,16 @@ func formatIndex(v any) string {
 	}
 }
 
-// blockAddress strips a trailing instance index ("[...]") from an address.
+// indexSuffixRe matches a well-formed trailing instance index: a count number
+// or a quoted for_each key. Anchored so a '[' inside the key never splits the
+// address early.
+var indexSuffixRe = regexp.MustCompile(`\[(\d+|".*")\]$`)
+
+// blockAddress strips a trailing instance index ("[0]", `["key"]`) from an
+// address.
 func blockAddress(addr string) string {
-	if i := strings.LastIndexByte(addr, '['); i >= 0 && strings.HasSuffix(addr, "]") {
-		return addr[:i]
+	if loc := indexSuffixRe.FindStringIndex(addr); loc != nil {
+		return addr[:loc[0]]
 	}
 	return addr
 }

@@ -13,7 +13,7 @@ resource "random_id" "seed" {
 }
 
 resource "random_pet" "org" {
-  length = 1
+  length = 4
 }
 
 # ── Layer 1 — services (wide) ──────────────────────────────────────────────
@@ -21,7 +21,7 @@ resource "random_pet" "org" {
 # 6 services; the before world had 5, so instance [5] is a fresh create.
 resource "random_pet" "service" {
   count  = 6
-  length = 2
+  length = 4
   keepers = {
     seed = random_id.seed.hex
   }
@@ -40,8 +40,8 @@ resource "random_string" "api_key" {
 
 # Ports; the max range widened (8000-9000 -> 8000-9500) forces a replace.
 resource "random_integer" "port" {
-  count = 5
-  min   = 8000
+  count = 3
+  min   = 8002
   max   = 9500
   keepers = {
     seed = random_id.seed.hex
@@ -79,7 +79,7 @@ resource "random_password" "master" {
 
 # port[0] is replaced, so release is replaced as well.
 resource "random_pet" "release" {
-  length = 3
+  length = 4
   keepers = {
     service = random_pet.service[0].id
     port    = random_integer.port[0].result

@@ -1,6 +1,10 @@
 package tfplan
 
-import "sort"
+import (
+	"sort"
+
+	"github.com/omarismail/terraform-plan-tui/internal/dag"
+)
 
 // This file turns the wired dependency graph into a columnar layout: each node
 // gets a layer (longest path from a root) and a deterministic row within it.
@@ -8,32 +12,21 @@ import "sort"
 // assignLayers gives each node a layer = longest dependency path from a root,
 // so resources with no dependencies sit in column 0 and dependents grow rightward.
 func (g *Graph) assignLayers() {
-	memo := map[string]int{}
-	var layer func(block string, stack map[string]bool) int
-	layer = func(block string, stack map[string]bool) int {
-		if v, ok := memo[block]; ok {
-			return v
-		}
-		if stack[block] {
-			return 0 // cycle guard (shouldn't happen in a valid plan)
-		}
-		stack[block] = true
-		max := -1
-		for _, up := range g.ByBlock[block].DepsOut {
-			if g.ByBlock[up] == nil {
-				continue
-			}
-			if l := layer(up, stack); l > max {
-				max = l
-			}
-		}
-		delete(stack, block)
-		res := max + 1
-		memo[block] = res
-		return res
+	ids := make([]string, len(g.Nodes))
+	for i, n := range g.Nodes {
+		ids[i] = n.Block
 	}
+	layers := dag.Layers(ids, func(block string) []string {
+		var deps []string
+		for _, up := range g.ByBlock[block].DepsOut {
+			if g.ByBlock[up] != nil { // references to blocks outside the plan
+				deps = append(deps, up)
+			}
+		}
+		return deps
+	})
 	for _, n := range g.Nodes {
-		n.Layer = layer(n.Block, map[string]bool{})
+		n.Layer = layers[n.Block]
 	}
 }
 

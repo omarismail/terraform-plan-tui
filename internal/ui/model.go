@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/omarismail/terraform-plan-tui/internal/graphgrid"
 	"github.com/omarismail/terraform-plan-tui/internal/tfplan"
 )
 
@@ -20,12 +21,12 @@ type Model struct {
 
 	width, height int
 	ready         bool
+	embedded      bool // body-only rendering; the host owns sizing, quit, and help
 
 	mode viewMode
 
-	// graph-mode selection + horizontal scroll
-	col, row  int
-	colScroll int
+	// graph-mode selection + scrolling live in the shared grid widget
+	grid graphgrid.Model
 
 	// list-mode selection + scroll
 	listSel    int
@@ -60,8 +61,9 @@ func New(g *tfplan.Graph) Model {
 		instanceIdx: map[string]int{},
 		search:      ti,
 		present:     presentActions(g),
+		grid:        graphgrid.New(newGrid(g)),
 	}
-	m.col, m.row = m.firstVisible()
+	m.grid.Col, m.grid.Row = m.grid.FirstVisible(m)
 	return m
 }
 
@@ -102,50 +104,11 @@ func (m Model) nodeVisible(n *tfplan.Node) bool {
 
 // visibleRows returns the row indices of visible nodes in a column.
 func (m Model) visibleRows(col int) []int {
-	n := m.g.ColLen(col)
-	// Fast path: with no filter every row is visible, skip per-node checks.
-	if !m.hideNoOp {
-		rows := make([]int, n)
-		for r := range rows {
-			rows[r] = r
-		}
-		return rows
-	}
-	var rows []int
-	for r := 0; r < n; r++ {
-		if m.nodeVisible(m.g.At(col, r)) {
-			rows = append(rows, r)
-		}
-	}
-	return rows
-}
-
-// columnVisible reports whether a column has any visible node.
-func (m Model) columnVisible(col int) bool {
-	for r := 0; r < m.g.ColLen(col); r++ {
-		if m.nodeVisible(m.g.At(col, r)) {
-			return true
-		}
-	}
-	return false
+	return m.grid.VisibleRows(col, m)
 }
 
 func (m Model) anyVisible() bool {
-	for c := 0; c <= m.g.MaxLayer(); c++ {
-		if m.columnVisible(c) {
-			return true
-		}
-	}
-	return false
-}
-
-func (m Model) firstVisible() (int, int) {
-	for c := 0; c <= m.g.MaxLayer(); c++ {
-		if rows := m.visibleRows(c); len(rows) > 0 {
-			return c, rows[0]
-		}
-	}
-	return 0, 0
+	return m.grid.AnyVisible(m)
 }
 
 // --- selection accessors ----------------------------------------------------
@@ -158,7 +121,7 @@ func (m Model) selectedNode() *tfplan.Node {
 		}
 		return nil
 	}
-	return m.g.At(m.col, m.row)
+	return planNodeOf(m.grid.Selected())
 }
 
 // shownInstance returns the instance index currently displayed for a block.
@@ -188,19 +151,25 @@ func (m Model) listItems() []*tfplan.Node {
 // --- layout helpers ---------------------------------------------------------
 
 func (m Model) visibleCols() int {
-	n := (m.width) / columnStride
-	if n < 1 {
-		n = 1
-	}
-	if n > m.g.MaxLayer()+1 {
-		n = m.g.MaxLayer() + 1
-	}
-	return n
+	return m.grid.VisibleCols()
 }
 
-// bodyHeight is the rows available for the graph/list area.
+// bodyHeight is the rows available for the graph/list area. Standalone mode
+// subtracts its own chrome and keeps a 3-row floor; embedded mode fills the
+// host-given height except for the reserved search line, clamped only to >= 1
+// — a floor above the granted height would overflow the host's frame.
 func (m Model) bodyHeight() int {
-	h := m.height - headerHeight - footerHeight
+	h := m.height
+	if m.embedded {
+		if m.searchLineVisible() {
+			h--
+		}
+		if h < 1 {
+			h = 1
+		}
+		return h
+	}
+	h -= headerHeight + footerHeight
 	if h < 3 {
 		h = 3
 	}

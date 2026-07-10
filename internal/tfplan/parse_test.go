@@ -115,3 +115,21 @@ func TestParseMedium(t *testing.T) {
 		t.Errorf("master layer = %d, want 2", master.Layer)
 	}
 }
+
+func TestBlockAddress(t *testing.T) {
+	cases := []struct{ in, want string }{
+		{"aws_instance.web", "aws_instance.web"},
+		{"aws_instance.web[0]", "aws_instance.web"},
+		{`aws_instance.web["logs"]`, "aws_instance.web"},
+		// for_each keys may contain '[': strip only the trailing index.
+		{`aws_instance.web["a[0]"]`, "aws_instance.web"},
+		{`module.net["eu[1]"].aws_subnet.a[2]`, `module.net["eu[1]"].aws_subnet.a`},
+		// no well-formed trailing index: leave the address alone.
+		{"aws_instance.web[abc]", "aws_instance.web[abc]"},
+	}
+	for _, c := range cases {
+		if got := blockAddress(c.in); got != c.want {
+			t.Errorf("blockAddress(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}

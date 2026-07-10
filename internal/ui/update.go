@@ -7,9 +7,12 @@ import (
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
+		if m.embedded { // the host owns sizing (SetSize)
+			return m, nil
+		}
 		m.width, m.height = msg.Width, msg.Height
 		m.ready = true
-		m.ensureColVisible()
+		m.grid.SetSize(m.width, m.bodyHeight())
 		return m, nil
 
 	case tea.KeyMsg:
@@ -32,11 +35,11 @@ func (m Model) updateSearch(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		q := m.search.Value()
 		m.searching = false
 		m.search.Blur()
-		if c, r, ok := m.g.Search(q, m.col, m.row); ok {
+		if c, r, ok := m.grid.Grid.Search(q, m.grid.Col, m.grid.Row); ok {
 			m.mode = modeGraph
-			m.col, m.row = c, r
-			m.snapSelection()
-			m.ensureColVisible()
+			m.grid.Col, m.grid.Row = c, r
+			m.grid.SnapSelection(m)
+			m.grid.EnsureColVisible()
 			m.searchMsg = ""
 		} else {
 			m.searchMsg = "no match for \"" + q + "\""
@@ -52,15 +55,24 @@ func (m Model) updateSearch(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 func (m Model) updateKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch msg.String() {
 	case "q", "ctrl+c":
+		if m.embedded { // the host owns quit
+			return m, nil
+		}
 		return m, tea.Quit
 
 	case "esc":
 		if m.showHelp {
 			m.showHelp = false
 		}
+		if m.embedded {
+			m.searchMsg = "" // frees the reserved search-message line
+		}
 		return m, nil
 
 	case "?":
+		if m.embedded { // the host owns help
+			return m, nil
+		}
 		m.showHelp = !m.showHelp
 		return m, nil
 
@@ -87,8 +99,8 @@ func (m Model) updateKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 
 	case "n":
 		m.hideNoOp = !m.hideNoOp
-		m.snapSelection()
-		m.ensureColVisible()
+		m.grid.SnapSelection(m)
+		m.grid.EnsureColVisible()
 		m.clampListSel()
 		return m, nil
 
@@ -115,106 +127,10 @@ func (m Model) updateKeys(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m.updateGraphNav(msg)
 }
 
-// --- graph navigation -------------------------------------------------------
-
+// updateGraphNav delegates graph-mode movement to the shared grid widget.
 func (m Model) updateGraphNav(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "up", "k":
-		m.moveUp()
-	case "down", "j":
-		m.moveDown()
-	case "left", "h":
-		m.moveLeft()
-	case "right", "l":
-		m.moveRight()
-	case "g", "home":
-		if rows := m.visibleRows(m.col); len(rows) > 0 {
-			m.row = rows[0]
-		}
-	case "G", "end":
-		if rows := m.visibleRows(m.col); len(rows) > 0 {
-			m.row = rows[len(rows)-1]
-		}
-	case "pgup":
-		for i := 0; i < 5; i++ {
-			m.moveUp()
-		}
-	case "pgdown":
-		for i := 0; i < 5; i++ {
-			m.moveDown()
-		}
-	}
+	m.grid.Move(msg.String(), m)
 	return m, nil
-}
-
-func (m *Model) moveUp() {
-	rows := m.visibleRows(m.col)
-	i := indexOf(rows, m.row)
-	if i > 0 {
-		m.row = rows[i-1]
-	}
-}
-
-func (m *Model) moveDown() {
-	rows := m.visibleRows(m.col)
-	i := indexOf(rows, m.row)
-	if i >= 0 && i < len(rows)-1 {
-		m.row = rows[i+1]
-	}
-}
-
-func (m *Model) moveLeft() {
-	cur := m.g.At(m.col, m.row)
-	if cur == nil {
-		return
-	}
-	deps := cur.DepsOutSet()
-	for c := m.col - 1; c >= 0; c-- {
-		rows := m.visibleRows(c)
-		if len(rows) == 0 {
-			continue
-		}
-		target := -1
-		for _, r := range rows {
-			if deps[m.g.At(c, r).Block] {
-				target = r
-				break
-			}
-		}
-		if target < 0 {
-			target = nearestRow(rows, m.row)
-		}
-		m.col, m.row = c, target
-		m.ensureColVisible()
-		return
-	}
-}
-
-func (m *Model) moveRight() {
-	cur := m.g.At(m.col, m.row)
-	if cur == nil {
-		return
-	}
-	dependents := cur.DepsInSet()
-	for c := m.col + 1; c <= m.g.MaxLayer(); c++ {
-		rows := m.visibleRows(c)
-		if len(rows) == 0 {
-			continue
-		}
-		target := -1
-		for _, r := range rows {
-			if dependents[m.g.At(c, r).Block] {
-				target = r
-				break
-			}
-		}
-		if target < 0 {
-			target = nearestRow(rows, m.row)
-		}
-		m.col, m.row = c, target
-		m.ensureColVisible()
-		return
-	}
 }
 
 // --- list navigation --------------------------------------------------------
@@ -284,46 +200,9 @@ func (m *Model) clampListSel() {
 	}
 }
 
-// snapSelection makes sure the current graph selection points at a visible node.
-func (m *Model) snapSelection() {
-	if m.nodeVisible(m.g.At(m.col, m.row)) {
-		return
-	}
-	if rows := m.visibleRows(m.col); len(rows) > 0 {
-		m.row = nearestRow(rows, m.row)
-		return
-	}
-	// current column empty; find nearest visible column.
-	for d := 1; d <= m.g.MaxLayer()+1; d++ {
-		for _, c := range []int{m.col - d, m.col + d} {
-			if c < 0 || c > m.g.MaxLayer() {
-				continue
-			}
-			if rows := m.visibleRows(c); len(rows) > 0 {
-				m.col, m.row = c, rows[0]
-				return
-			}
-		}
-	}
-	m.col, m.row = m.firstVisible()
-}
-
-func (m *Model) ensureColVisible() {
-	vc := m.visibleCols()
-	if m.col < m.colScroll {
-		m.colScroll = m.col
-	}
-	if m.col > m.colScroll+vc-1 {
-		m.colScroll = m.col - vc + 1
-	}
-	if m.colScroll < 0 {
-		m.colScroll = 0
-	}
-}
-
 // syncListToGraph / syncGraphToList keep the two modes pointing at the same node.
 func (m *Model) syncListToGraph() {
-	sel := m.g.At(m.col, m.row)
+	sel := planNodeOf(m.grid.Selected())
 	if sel == nil {
 		m.listSel = 0
 		return
@@ -340,35 +219,8 @@ func (m *Model) syncGraphToList() {
 	items := m.listItems()
 	if m.listSel >= 0 && m.listSel < len(items) {
 		if c, r, ok := m.g.Locate(items[m.listSel].Block); ok {
-			m.col, m.row = c, r
-			m.ensureColVisible()
+			m.grid.Col, m.grid.Row = c, r
+			m.grid.EnsureColVisible()
 		}
 	}
-}
-
-func indexOf(rows []int, v int) int {
-	for i, r := range rows {
-		if r == v {
-			return i
-		}
-	}
-	return -1
-}
-
-func nearestRow(rows []int, want int) int {
-	best := rows[0]
-	bestDist := abs(rows[0] - want)
-	for _, r := range rows[1:] {
-		if d := abs(r - want); d < bestDist {
-			best, bestDist = r, d
-		}
-	}
-	return best
-}
-
-func abs(x int) int {
-	if x < 0 {
-		return -x
-	}
-	return x
 }

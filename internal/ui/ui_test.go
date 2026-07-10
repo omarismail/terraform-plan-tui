@@ -86,8 +86,8 @@ func TestNavigateFollowsEdges(t *testing.T) {
 	if got := m.selectedNode().Block; got != "random_pet.app" {
 		t.Errorf("after right, selection = %s, want random_pet.app", got)
 	}
-	if m.col != 1 {
-		t.Errorf("after right, col = %d, want 1", m.col)
+	if m.grid.Col != 1 {
+		t.Errorf("after right, col = %d, want 1", m.grid.Col)
 	}
 	// right again to layer 2 dependent.
 	m = send(m, "right")
@@ -96,8 +96,8 @@ func TestNavigateFollowsEdges(t *testing.T) {
 	}
 	// left should walk back toward a dependency.
 	m = send(m, "left")
-	if m.col != 1 {
-		t.Errorf("after left, col = %d, want 1", m.col)
+	if m.grid.Col != 1 {
+		t.Errorf("after left, col = %d, want 1", m.grid.Col)
 	}
 }
 

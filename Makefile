@@ -1,13 +1,13 @@
-BINARY := tfplantui
-CMD    := ./cmd/tfplantui
+BINARY := tfaitui
+CMD    := ./cmd/tfaitui
 
 .PHONY: build install test
 
-# compile the binary into ./tfplantui
+# compile the binary into ./tfaitui
 build:
 	go build -o $(BINARY) $(CMD)
 
-# install tfplantui into $GOBIN (~/go/bin)
+# install tfaitui into $GOBIN (~/go/bin)
 install:
 	go install $(CMD)
 

@@ -1,0 +1,141 @@
+{
+  "format_version": "1.0",
+  "terraform_version": "1.9.0",
+  "values": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_vpc.main",
+          "mode": "managed",
+          "type": "aws_vpc",
+          "name": "main",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 1,
+          "values": {
+            "cidr_block": "10.0.0.0/16",
+            "id": "vpc-0a1b2c3d",
+            "tags": {
+              "Name": "main"
+            }
+          },
+          "sensitive_values": {
+            "tags": {}
+          }
+        },
+        {
+          "address": "data.aws_ami.ubuntu",
+          "mode": "data",
+          "type": "aws_ami",
+          "name": "ubuntu",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 0,
+          "values": {
+            "id": "ami-0fedcba9",
+            "owner_id": "099720109477"
+          },
+          "sensitive_values": {}
+        },
+        {
+          "address": "aws_instance.web[0]",
+          "mode": "managed",
+          "type": "aws_instance",
+          "name": "web",
+          "index": 0,
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 1,
+          "values": {
+            "ami": "ami-0fedcba9",
+            "id": "i-00000000",
+            "subnet_id": "subnet-aaa"
+          },
+          "sensitive_values": {},
+          "depends_on": [
+            "aws_vpc.main",
+            "data.aws_ami.ubuntu",
+            "module.net.aws_subnet.a"
+          ]
+        },
+        {
+          "address": "aws_instance.web[1]",
+          "mode": "managed",
+          "type": "aws_instance",
+          "name": "web",
+          "index": 1,
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 1,
+          "values": {
+            "ami": "ami-0fedcba9",
+            "id": "i-00000001",
+            "subnet_id": "subnet-aaa"
+          },
+          "sensitive_values": {},
+          "depends_on": [
+            "aws_vpc.main",
+            "data.aws_ami.ubuntu",
+            "module.net.aws_subnet.a"
+          ]
+        },
+        {
+          "address": "aws_db_instance.db",
+          "mode": "managed",
+          "type": "aws_db_instance",
+          "name": "db",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 2,
+          "values": {
+            "engine": "postgres",
+            "password": "hunter2",
+            "username": "app"
+          },
+          "sensitive_values": {
+            "password": true
+          },
+          "depends_on": [
+            "aws_instance.web[0]",
+            "module.net.aws_subnet.a",
+            "aws_iam_role.missing"
+          ]
+        },
+        {
+          "address": "aws_s3_bucket.assets[\"logs\"]",
+          "mode": "managed",
+          "type": "aws_s3_bucket",
+          "name": "assets",
+          "index": "logs",
+          "provider_name": "registry.terraform.io/hashicorp/aws",
+          "schema_version": 0,
+          "values": {
+            "bucket": "assets-logs",
+            "id": "assets-logs"
+          },
+          "sensitive_values": {}
+        }
+      ],
+      "child_modules": [
+        {
+          "address": "module.net",
+          "resources": [
+            {
+              "address": "module.net.aws_subnet.a",
+              "mode": "managed",
+              "type": "aws_subnet",
+              "name": "a",
+              "provider_name": "registry.terraform.io/hashicorp/aws",
+              "schema_version": 1,
+              "values": {
+                "cidr_block": "10.0.1.0/24",
+                "id": "subnet-aaa",
+                "vpc_id": "vpc-0a1b2c3d"
+              },
+              "sensitive_values": {},
+              "depends_on": [
+                "aws_vpc.main"
+              ]
+            }
+          ],
+          "child_modules": []
+        }
+      ]
+    }
+  }
+}

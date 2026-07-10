@@ -1,5 +1,9 @@
-# compiled binary (anchored to repo root so it doesn't shadow cmd/tfplantui/)
+# compiled binaries (anchored to repo root so they don't shadow cmd/*)
+/tfaitui
 /tfplantui
+
+# reference clones of coding-agent skill repos (not part of this module)
+/agent_skills/
 
 # terraform working files left behind by examples/generate.sh
 # (plan.json IS committed so the examples run without terraform)
