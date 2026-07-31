@@ -14,6 +14,30 @@ type rawPlan struct {
 	TerraformVersion string              `json:"terraform_version"`
 	ResourceChanges  []rawResourceChange `json:"resource_changes"`
 	Configuration    rawConfiguration    `json:"configuration"`
+	PriorState       rawState            `json:"prior_state"`
+	PlannedValues    rawStateValues      `json:"planned_values"`
+}
+
+// The values trees (prior_state.values, planned_values) carry Terraform's own
+// fully-resolved, fully-qualified depends_on per resource — including edges
+// that cross module boundaries or flow through locals/outputs, which the raw
+// configuration references do not.
+type rawState struct {
+	Values rawStateValues `json:"values"`
+}
+
+type rawStateValues struct {
+	RootModule rawValuesModule `json:"root_module"`
+}
+
+type rawValuesModule struct {
+	Resources    []rawValuesResource `json:"resources"`
+	ChildModules []rawValuesModule   `json:"child_modules"`
+}
+
+type rawValuesResource struct {
+	Address   string   `json:"address"`
+	DependsOn []string `json:"depends_on"`
 }
 
 type rawResourceChange struct {
@@ -47,7 +71,8 @@ type rawConfigModule struct {
 }
 
 type rawModuleCall struct {
-	Module rawConfigModule `json:"module"`
+	Module      rawConfigModule            `json:"module"`
+	Expressions map[string]json.RawMessage `json:"expressions"`
 }
 
 type rawConfigResource struct {

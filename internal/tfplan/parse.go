@@ -43,9 +43,15 @@ func Parse(data []byte) (*Graph, error) {
 		node.Instances = append(node.Instances, res)
 	}
 
-	// 2. Dependency edges from the configuration's expression references.
+	// 2. Dependency edges. Prefer Terraform's own resolved depends_on from the
+	// values trees (carries cross-module edges); fall back to config references
+	// when the values omit depends_on (e.g. planned_values on some plans).
 	deps := map[string]map[string]bool{} // block -> set of upstream blocks
-	collectModuleDeps(raw.Configuration.RootModule, "", deps)
+	collectStateDeps(raw.PriorState.Values.RootModule, deps)
+	collectStateDeps(raw.PlannedValues.RootModule, deps)
+	if !hasEdges(deps) {
+		collectModuleDeps(raw.Configuration.RootModule, "", map[string]bool{}, deps)
+	}
 	g.applyEdges(deps)
 
 	// 3. Layering + ordering.
